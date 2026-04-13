@@ -1,0 +1,20 @@
+# Google OAuth - keep these private
+credentials.json
+token.json
+
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Icon build artifact
+calendar_fixed.ico
+
+# VSCode
+.vscode/
+
+# Windows
+Thumbs.db
+Desktop.ini
