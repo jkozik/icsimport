@@ -1,7 +1,12 @@
 # import_ics.py
-# v3: Added timezone awareness - reads TZID from .ics instead of assuming UTC.
+# v4: Added ICS sanitizer to handle malformed line folding in DESCRIPTION fields.
+#     Some calendar generators (e.g. Zoom/event registration tools) emit lines like
+#     "Meeting link: https://..." without the leading whitespace required by RFC 5545
+#     to mark them as continuations of the previous property. Strict parsers reject
+#     these; this version re-attaches them before parsing.
 
 import os
+import re
 import glob
 import datetime
 import pytz
@@ -20,6 +25,52 @@ TARGET_CALENDAR  = 'jackkozik@gmail.com'
 
 # Fallback timezone if none is found in the .ics file
 DEFAULT_TIMEZONE = 'America/Chicago'
+
+def sanitize_ics(raw: str) -> str:
+    """Re-attach orphaned continuation lines that are missing their leading whitespace.
+
+    RFC 5545 requires that wrapped (folded) lines begin with a space or tab.
+    Some generators omit this, causing strict parsers to treat the continuation
+    as a new (invalid) property name.  This function detects lines that don't
+    start a valid property and folds them back onto the previous line.
+
+    Example of broken ICS content this fixes:
+        DESCRIPTION:Join us for a book club session on Kubernetes Autoscaling
+        Meeting link: https://zoom.us/j/...
+        Meeting password: 680761
+
+    The "Meeting link:" and "Meeting password:" lines lack the leading space
+    that would mark them as DESCRIPTION continuations.
+    """
+    lines = raw.splitlines()
+    fixed = []
+    # A valid RFC 5545 content line starts with a recognized token: letters,
+    # digits, or hyphens only (no spaces) followed by : or ;
+    valid_property = re.compile(r'^[A-Za-z0-9\-]+[:;]')
+
+    for line in lines:
+        if not line:
+            # Preserve blank lines (e.g. between components)
+            fixed.append(line)
+            continue
+
+        if line[0].isspace():
+            # Already a proper folded continuation — keep as-is
+            fixed.append(line)
+        elif valid_property.match(line):
+            # Looks like a legitimate property name — new line
+            fixed.append(line)
+        else:
+            # Doesn't start with whitespace and isn't a valid property:
+            # treat as an unfolded continuation of the previous line.
+            if fixed:
+                print(f"  [sanitize] Re-attaching orphaned line: {line[:60]!r}")
+                fixed[-1] += ' ' + line
+            else:
+                # Nothing to attach to — drop it
+                print(f"  [sanitize] Dropping unparseable leading line: {line[:60]!r}")
+
+    return '\r\n'.join(fixed)
 
 def get_credentials():
     creds = None
@@ -59,8 +110,11 @@ def resolve_timezone(dt, tzid_str=None):
     return dt  # date-only, no timezone needed
 
 def parse_ics(filepath):
-    with open(filepath, 'rb') as f:
-        cal = Calendar.from_ical(f.read())
+    with open(filepath, 'r', encoding='utf-8', errors='replace') as f:
+        raw = f.read()
+
+    raw = sanitize_ics(raw)
+    cal = Calendar.from_ical(raw)
 
     # Try to read calendar-level timezone
     cal_timezone = None
