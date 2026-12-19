@@ -89,6 +89,14 @@ The script will:
 4. Check for duplicates and skip if already imported
 5. Import and return a direct link to the new calendar event
 
+### Outlook invites and recurring meetings
+
+- **Windows timezone names** — Outlook/Exchange invites label times with Windows zone names (e.g. `Central Standard Time`), which Google Calendar rejects. These are mapped to IANA names (e.g. `America/Chicago`) automatically.
+- **Recurring series** — An invite with a repeat rule (`RRULE`, e.g. "3rd Monday of every month") is imported as a single recurring Google event, not one-off copies. Cancelled dates (`EXDATE`) are honored.
+- **Moved occurrences** — Occurrences the organizer rescheduled (`RECURRENCE-ID`) are applied as changes to the series. If an invite contains only an update to one occurrence and the series is already on your calendar, that occurrence is updated in place.
+- **Preview** — Before you confirm, the script lists the series' actual meeting dates for the next 12 months, with moved dates marked and times shown in the event's own timezone.
+- **Duplicate detection** — Events are created with the invite's original UID (via the Calendar API's `import` call), so re-running on the same file skips what's already there.
+
 ---
 
 ## Configuration
